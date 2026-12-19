@@ -34,7 +34,7 @@ for (const width of widths)
     ).toBeVisible();
     await expect(page.locator("canvas")).toHaveAttribute(
       "data-star-count",
-      String(width < 640 ? 30 : width < 1024 ? 60 : 100),
+      String(width < 640 ? 85 : width < 1024 ? 160 : 240),
     );
     for (const id of [
       "about",
@@ -220,4 +220,38 @@ test("mobile menu, tiny-screen skills, and GitHub failure/retry", async ({
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".repo-card")).toHaveCount(1);
+});
+
+test("starfield renders increased stars and spawns shooting stars over time", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  const canvas = page.locator(".animated-background canvas");
+  await expect(canvas).toHaveAttribute("data-star-count", "240");
+  await expect
+    .poll(
+      () =>
+        canvas.evaluate((el) =>
+          Number(el.getAttribute("data-shooting-count") ?? "0"),
+        ),
+      { timeout: 10000 },
+    )
+    .toBeGreaterThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test("reduced motion keeps starfield static with zero shooting stars", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const canvas = page.locator(".animated-background canvas");
+  await expect(canvas).toHaveAttribute("data-star-count", "240");
+  await page.waitForTimeout(2000);
+  await expect(canvas).toHaveAttribute("data-shooting-count", "0");
 });
