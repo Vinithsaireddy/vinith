@@ -11,9 +11,11 @@ function TechnologyIcon({ skill }: { skill: Skill }) {
       <path fill="currentColor" d={skill.icon.path} />
     </svg>
   ) : (
-    <span aria-hidden="true" className="tech-abbreviation">
-      {skill.short}
-    </span>
+    <span
+      aria-hidden="true"
+      className="tech-abbreviation"
+      data-abbr={skill.short}
+    />
   );
 }
 export function SkillOrbit({ motionPaused }: { motionPaused: boolean }) {
@@ -49,11 +51,7 @@ export function SkillOrbit({ motionPaused }: { motionPaused: boolean }) {
           "--brand": skill.color ?? `#${skill.icon?.hex ?? "f5f5f5"}`,
         } as CSSProperties
       }
-      aria-label={
-        orbital
-          ? `Explore ${skill.name}${skill.short && skill.short !== skill.name ? ` (${skill.short})` : ""}`
-          : undefined
-      }
+      aria-label={orbital ? `Explore ${skill.name}` : undefined}
       aria-pressed={selected.name === skill.name}
       onMouseEnter={() => setHovered(skill)}
       onMouseLeave={() => setHovered(null)}
@@ -66,7 +64,7 @@ export function SkillOrbit({ motionPaused }: { motionPaused: boolean }) {
     >
       <TechnologyIcon skill={skill} />
       {orbital ? (
-        <span className="skill-tooltip" role="tooltip">
+        <span className="skill-tooltip" aria-hidden="true">
           {skill.name}
         </span>
       ) : (

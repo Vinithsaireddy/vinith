@@ -30,11 +30,11 @@ for (const width of widths)
     await page.goto("/");
     await page.evaluate(() => document.fonts.ready);
     await expect(
-      page.getByRole("heading", { name: "Vinith.", exact: true }),
+      page.getByRole("heading", { name: "VINITH", exact: true }),
     ).toBeVisible();
     await expect(page.locator("canvas")).toHaveAttribute(
       "data-star-count",
-      String(width < 640 ? 85 : width < 1024 ? 160 : 240),
+      String(width < 640 ? 95 : width < 1024 ? 190 : 300),
     );
     for (const id of [
       "about",
@@ -190,7 +190,7 @@ test("dock magnifies on desktop and stays static on mobile or reduced motion", a
   await first.hover();
   await expect(first).toHaveCSS("width", "48px");
 });
-test("mobile menu, tiny-screen skills, and GitHub failure/retry", async ({
+test("liquid glass dock navigation, tiny-screen skills, and GitHub failure/retry", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
@@ -198,14 +198,13 @@ test("mobile menu, tiny-screen skills, and GitHub failure/retry", async ({
     r.fulfill({ status: 503, json: { message: "Unavailable" } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(
-    page.getByRole("navigation", { name: "Mobile navigation" }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Open navigation" }),
-  ).toBeFocused();
+  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  await expect(nav).toBeVisible();
+  await nav.getByRole("button", { name: "Skills" }).click();
+  await expect(nav.getByRole("button", { name: "Skills" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
   await expect(page.locator(".orbit-canvas")).toHaveCount(0);
   await expect(page.locator(".skill-list-button")).toHaveCount(36);
   await page.locator("#github").scrollIntoViewIfNeeded();
@@ -231,14 +230,14 @@ test("starfield renders increased stars and spawns shooting stars over time", as
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   const canvas = page.locator(".animated-background canvas");
-  await expect(canvas).toHaveAttribute("data-star-count", "240");
+  await expect(canvas).toHaveAttribute("data-star-count", "300");
   await expect
     .poll(
       () =>
         canvas.evaluate((el) =>
           Number(el.getAttribute("data-shooting-count") ?? "0"),
         ),
-      { timeout: 10000 },
+      { timeout: 18000 },
     )
     .toBeGreaterThanOrEqual(2);
   expect(errors).toEqual([]);
@@ -251,7 +250,98 @@ test("reduced motion keeps starfield static with zero shooting stars", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const canvas = page.locator(".animated-background canvas");
-  await expect(canvas).toHaveAttribute("data-star-count", "240");
+  await expect(canvas).toHaveAttribute("data-star-count", "300");
   await page.waitForTimeout(2000);
   await expect(canvas).toHaveAttribute("data-shooting-count", "0");
+});
+
+test("hero stroke draw animation, liquid glass dock rapid switch, and light theme a11y", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await page.goto("/");
+  const hero = page.locator("[data-stroke-draw='VINITH']");
+  await expect(hero).toBeVisible();
+  await expect(hero).toHaveAttribute("data-phase", "filled", { timeout: 6000 });
+  // Hover-to-drain and smooth refill on leave
+  await hero.hover();
+  await expect(hero).toHaveAttribute("data-phase", "draining", { timeout: 3000 });
+  await page.mouse.move(10, 10);
+  await expect(hero).toHaveAttribute("data-phase", "filled", { timeout: 5000 });
+  // Liquid glass dock rapid switching & continuous spring travel (never snaps/teleports)
+  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  const readLensX = () =>
+    page.locator(".lgt-lens").evaluate((el) => {
+      const m = el.style.transform.match(/translate3d\(([-\d.]+)px/);
+      return m ? parseFloat(m[1]) : 0;
+    });
+  const startX = await readLensX();
+  await nav.getByRole("button", { name: "Projects" }).click();
+  await page.waitForTimeout(90);
+  const midX = await readLensX();
+  await page.waitForTimeout(900);
+  const endX = await readLensX();
+  expect(midX).toBeGreaterThan(startX + 10);
+  expect(midX).toBeLessThan(endX - 5);
+  expect(Math.abs(endX - startX)).toBeGreaterThan(100);
+  // Rapid switching mid-flight preserves continuity
+  await nav.getByRole("button", { name: "Skills" }).click();
+  await nav.getByRole("button", { name: "Experience" }).click();
+  await nav.getByRole("button", { name: "Projects" }).click();
+  await expect(nav.getByRole("button", { name: "Projects" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  // Keyboard arrow navigation
+  await nav.getByRole("button", { name: "Projects" }).press("ArrowRight");
+  await expect(nav.getByRole("button", { name: "Experience" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  // Switch to light mode and verify zero WCAG AA violations
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  for (const id of [
+    "about",
+    "skills",
+    "experience",
+    "projects",
+    "github",
+    "education",
+    "contact",
+  ]) {
+    await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+  }
+  await page.waitForTimeout(200);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+});
+
+test("hero displays core technical skills and light/dark toggle persists", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator(".hero-skills li")).toHaveText([
+    "React & TypeScript",
+    "React Native & Android",
+    "Node.js & Spring Boot",
+  ]);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Open command palette" }).click();
+  await page.getByRole("combobox").fill("theme");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

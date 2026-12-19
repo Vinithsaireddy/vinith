@@ -1,0 +1,538 @@
+/* Liquid Glass Tab Bar — faithful optical reproduction of @floodesign/liquid-glass-tab-bar (MIT)
+ * Reference: https://21st.dev/@floodesign/components/liquid-glass-tab-bar
+ * Adapted from 3 tabs to 6 responsive tabs while preserving exact pill:lens:overhang:fringe geometry.
+ *
+ * Geometry ratios from original (scaled ~0.192x):
+ *   pill height:        56px   (ref: 292)
+ *   lens height:        79px   (ref: 410)  -> top overhang 11px (57), bottom overhang 12px (61)
+ *   lens border-radius: 29px   (ref: 150)
+ *   band.t inset:       17px   (ref: 87), height 11px
+ *   band.b inset:       15px   (ref: 78), height 12px
+ */
+
+.lgt-dock {
+  --pill-h: 56px;
+  --pill-r: 28px;
+  --lens-w: 94px;
+  --lens-h: 79px;
+  --lens-top: -11px;
+  --lens-r: 29px;
+  --band-t-h: 11px;
+  --band-t-in: 17px;
+  --band-b-h: 12px;
+  --band-b-in: 15px;
+  --wing-in: 28px;
+  --pill-bg: #0a0a0a;
+  --icon-off: #8f95a0;
+  --icon-hover: #c9ced8;
+  --icon-on: #ffffff;
+  --glass-wash: linear-gradient(
+    180deg,
+    rgba(210, 222, 240, 0.24) 0%,
+    rgba(176, 190, 212, 0.14) 14%,
+    rgba(160, 174, 196, 0.08) 85%,
+    rgba(230, 238, 250, 0.26) 100%
+  );
+  --glass-band-t: linear-gradient(
+    180deg,
+    rgba(214, 226, 244, 0.34),
+    rgba(168, 182, 204, 0.18)
+  );
+  --glass-band-b: linear-gradient(
+    180deg,
+    rgba(154, 168, 190, 0.18),
+    rgba(235, 242, 255, 0.34)
+  );
+  --pill-shadow:
+    0 18px 46px -4px rgba(0, 0, 0, 0.62),
+    0 4px 12px -2px rgba(0, 0, 0, 0.45),
+    0 0 0 0.5px rgba(255, 255, 255, 0.09);
+
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  font-family: "Geist", Inter, -apple-system, BlinkMacSystemFont, system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* On light background the exact obsidian pill + clear cool glass pops just like floodesign's preview */
+[data-theme="light"] .lgt-dock {
+  --pill-bg: #0a0a0a;
+  --icon-off: #8b909a;
+  --icon-hover: #cfd4dd;
+  --icon-on: #ffffff;
+  --glass-wash: linear-gradient(
+    180deg,
+    rgba(20, 26, 36, 0.14) 0%,
+    rgba(20, 26, 36, 0.07) 14%,
+    rgba(20, 26, 36, 0.07) 85%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  --glass-band-t: linear-gradient(
+    180deg,
+    rgba(18, 24, 34, 0.18),
+    rgba(18, 24, 34, 0.11)
+  );
+  --glass-band-b: linear-gradient(
+    180deg,
+    rgba(18, 24, 34, 0.1),
+    rgba(255, 255, 255, 0.36)
+  );
+  --pill-shadow:
+    0 12px 34px 1px rgba(28, 34, 42, 0.28),
+    0 3px 10px -2px rgba(0, 0, 0, 0.18);
+}
+
+.lgt-dock *,
+.lgt-dock *::before,
+.lgt-dock *::after {
+  box-sizing: border-box;
+}
+
+/* Outer stage — intentionally NOT overflow-hidden so the liquid lens extends above/below the pill */
+.lgt-nav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: var(--pill-h);
+  padding: 0 8px;
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+/* A. Base near-black navigation capsule */
+.lgt-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pill-r);
+  background: var(--pill-bg);
+  box-shadow: var(--pill-shadow);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* B. Independent moving liquid glass lens (extends above & below the pill) */
+.lgt-lens {
+  position: absolute;
+  top: var(--lens-top);
+  left: 0;
+  width: var(--lens-w);
+  height: var(--lens-h);
+  border-radius: var(--lens-r);
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    0 8px 18px -6px rgba(10, 14, 20, 0.42),
+    0 0 18px -4px rgba(70, 120, 255, 0.18);
+  transition: opacity 0.2s ease;
+  will-change: transform;
+}
+
+.lgt-lens[data-ready="true"] {
+  opacity: 1;
+}
+
+.lgt-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--lens-r);
+  overflow: hidden;
+  box-shadow: inset 0 0 5px 0.5px rgba(0, 0, 0, 0.14);
+}
+
+/* Transparent glass body behind the pill replica — reveals starfield & light wash */
+.lgt-glass {
+  position: absolute;
+  inset: 0;
+  background: var(--glass-wash);
+}
+
+@supports (backdrop-filter: blur(6px)) {
+  .lgt-glass {
+    backdrop-filter: blur(7px) saturate(135%);
+    -webkit-backdrop-filter: blur(7px) saturate(135%);
+  }
+}
+
+/* Aligned stationary duplicate of the dark pill inside the lens.
+   Its `transform: translateX(-lensX)` keeps it locked onto the real pill underneath! */
+.lgt-refr {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--lens-h);
+  border-radius: 28px / 40px;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Transparent wing containers clipped horizontally to the flat top/bottom of the pill.
+   The curved obsidian meniscus bends are drawn by the inverse box-shadow of .lgt-cut inside,
+   keeping the notch window itself 100% transparent so stars and light wash shine cleanly through. */
+.lgt-wing {
+  position: absolute;
+  left: var(--wing-in);
+  right: var(--wing-in);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lgt-wing.t {
+  top: 0;
+  height: calc(var(--band-t-h) + 1px);
+}
+
+.lgt-wing.b {
+  top: calc(var(--band-t-h) + var(--pill-h) - 1px);
+  bottom: 0;
+}
+
+.lgt-cut {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 36px var(--pill-bg);
+  will-change: transform;
+}
+
+.lgt-cut.t {
+  top: 0;
+  width: calc(var(--lens-w) - 2 * var(--band-t-in));
+  height: var(--band-t-h);
+  border-radius: 9px 9px 6px 6px / 6px 6px 5px 5px;
+}
+
+.lgt-cut.b {
+  top: 1px;
+  width: calc(var(--lens-w) - 2 * var(--band-b-in));
+  height: var(--band-b-h);
+  border-radius: 5px 5px 0 0 / 4px 4px 0 0;
+}
+
+/* Stationary dark pill body inside the refraction layer */
+.lgt-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--band-t-h);
+  height: var(--pill-h);
+  border-radius: var(--pill-r);
+  background: var(--pill-bg);
+}
+
+/* Counter-translated lens-coordinate layer so notch windows & blue fringes travel WITH the lens */
+.lgt-lc {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--lens-w);
+  height: var(--lens-h);
+  will-change: transform;
+}
+
+/* Curved top & bottom transparent notch windows — create the illusion of the dark pill bending */
+.lgt-band {
+  position: absolute;
+  pointer-events: none;
+}
+
+.lgt-band.t {
+  left: var(--band-t-in);
+  right: var(--band-t-in);
+  top: 0;
+  height: var(--band-t-h);
+  border-radius: 9px 9px 6px 6px / 6px 6px 5px 5px;
+  background: var(--glass-band-t);
+}
+
+.lgt-band.b {
+  left: var(--band-b-in);
+  right: var(--band-b-in);
+  top: calc(var(--band-t-h) + var(--pill-h));
+  height: var(--band-b-h);
+  border-radius: 5px 5px 0 0 / 4px 4px 0 0;
+  background: var(--glass-band-b);
+}
+
+@supports (backdrop-filter: blur(4px)) {
+  .lgt-band {
+    backdrop-filter: blur(5px) saturate(140%);
+    -webkit-backdrop-filter: blur(5px) saturate(140%);
+  }
+}
+
+/* Thin directional blue chromatic refraction fringe trapped on the curved corner bends */
+.lgt-fr {
+  position: absolute;
+  pointer-events: none;
+  box-shadow:
+    inset 2.2px 0 1.4px -0.5px rgba(70, 120, 255, 0.94),
+    inset -2.2px 0 1.4px -0.5px rgba(70, 120, 255, 0.94);
+  -webkit-mask: linear-gradient(
+    90deg,
+    #000 0 8px,
+    transparent 13px calc(100% - 13px),
+    #000 calc(100% - 8px)
+  );
+  mask: linear-gradient(
+    90deg,
+    #000 0 8px,
+    transparent 13px calc(100% - 13px),
+    #000 calc(100% - 8px)
+  );
+}
+
+.lgt-fr.t {
+  left: var(--band-t-in);
+  right: var(--band-t-in);
+  top: 0;
+  height: var(--band-t-h);
+  border-radius: 9px 9px 6px 6px / 6px 6px 5px 5px;
+}
+
+.lgt-fr.b {
+  left: var(--band-b-in);
+  right: var(--band-b-in);
+  top: calc(var(--band-t-h) + var(--pill-h));
+  height: var(--band-b-h);
+  border-radius: 5px 5px 0 0 / 4px 4px 0 0;
+}
+
+/* Soft masked side-edge glass refraction glow */
+.lgt-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--lens-r);
+  box-shadow: inset 0 0 11px 2.5px rgba(175, 186, 202, 0.72);
+  -webkit-mask: linear-gradient(
+    90deg,
+    #000 0 23px,
+    transparent 34px calc(100% - 34px),
+    #000 calc(100% - 23px)
+  );
+  mask: linear-gradient(
+    90deg,
+    #000 0 23px,
+    transparent 34px calc(100% - 34px),
+    #000 calc(100% - 23px)
+  );
+}
+
+/* Thin curved glass perimeter rim & specular highlights (above icons, pointer-events: none) */
+.lgt-rim {
+  position: absolute;
+  top: var(--lens-top);
+  left: 0;
+  width: var(--lens-w);
+  height: var(--lens-h);
+  border-radius: var(--lens-r);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(236, 240, 242, 0.56),
+    inset 0 1.4px 0.8px -0.5px rgba(255, 255, 255, 0.94),
+    inset 0 -1.4px 0.8px -0.5px rgba(255, 255, 255, 0.68);
+  transition: opacity 0.2s ease;
+  will-change: transform;
+}
+
+.lgt-rim[data-ready="true"] {
+  opacity: 1;
+}
+
+/* C. Navigation icon buttons — sharp, zero blur, positioned above the optical lens */
+.lgt-items {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  z-index: 3;
+}
+
+.lgt-item {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--icon-off);
+  transition: color 0.22s ease;
+}
+
+.lgt-ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 0.24s ease,
+    filter 0.24s ease;
+}
+
+.lgt-ic svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+/* Compact inline active label underneath the elevated icon inside the lens */
+.lgt-lbl {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%) translateY(3px);
+  font-size: 0.625rem;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--icon-on);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lgt-item[aria-current="location"] {
+  color: var(--icon-on);
+}
+
+.lgt-item[aria-current="location"] .lgt-ic {
+  color: var(--icon-on);
+  transform: translateY(-7px) scale(1.06);
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9))
+    drop-shadow(0 0 7px rgba(185, 220, 255, 0.45));
+}
+
+.lgt-item[aria-current="location"] .lgt-lbl {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.lgt-item:active .lgt-ic {
+  transform: translateY(-2px) scale(0.94);
+  transition-duration: 0.1s;
+}
+
+.lgt-item:focus-visible {
+  outline: none;
+}
+
+.lgt-item:focus-visible .lgt-ic {
+  outline: 2px solid rgba(96, 165, 250, 0.92);
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+
+/* Minimal hover brightness & tooltip on pointer devices only */
+.lgt-tooltip {
+  position: absolute;
+  bottom: calc(100% + 22px);
+  left: 50%;
+  transform: translate(-50%, 5px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 12, 16, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0.16s;
+  z-index: 6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lgt-item:hover:not([aria-current="location"]) {
+    color: var(--icon-hover);
+  }
+  .lgt-item:hover:not([aria-current="location"]) .lgt-tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Tablet */
+@media (max-width: 767px) {
+  .lgt-item {
+    width: 58px;
+  }
+  .lgt-nav {
+    padding: 0 10px;
+  }
+}
+
+/* Mobile (fits comfortably at 320px–639px with >=44px touch targets) */
+@media (max-width: 639px) {
+  .lgt-dock {
+    --pill-h: 52px;
+    --pill-r: 26px;
+    --lens-h: 72px;
+    --lens-top: -10px;
+    --lens-r: 26px;
+    --band-t-h: 10px;
+    --band-t-in: 13px;
+    --band-b-h: 10px;
+    --band-b-in: 12px;
+    --wing-in: 22px;
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .lgt-nav {
+    padding: 0 6px;
+  }
+  .lgt-item {
+    width: clamp(46px, 14.5vw, 56px);
+  }
+  .lgt-ic svg {
+    width: 20px;
+    height: 20px;
+  }
+  .lgt-lbl {
+    font-size: 0.5625rem;
+    bottom: 6px;
+  }
+  .lgt-item[aria-current="location"] .lgt-ic {
+    transform: translateY(-6px) scale(1.05);
+  }
+  .lgt-tooltip {
+    display: none;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .lgt-lens,
+  .lgt-rim,
+  .lgt-item,
+  .lgt-ic,
+  .lgt-lbl,
+  .lgt-tooltip {
+    transition: none !important;
+  }
+}

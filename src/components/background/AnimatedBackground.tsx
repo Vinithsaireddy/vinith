@@ -1,8 +1,20 @@
 import { useEffect, useRef } from "react";
 // Original Canvas implementation, informed by Aceternity's starfield reference.
 // One canvas persists across sections. No images, WebGL, or React frame updates.
-export function AnimatedBackground({ paused }: { paused: boolean }) {
+export function AnimatedBackground({
+  paused,
+  theme,
+}: {
+  paused: boolean;
+  theme: "dark" | "light";
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const themeRef = useRef<"dark" | "light">(theme);
+  const redrawRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    themeRef.current = theme;
+    redrawRef.current?.();
+  }, [theme]);
   useEffect(() => {
     const element = canvas.current!;
     const ctx = element.getContext("2d");
@@ -59,7 +71,7 @@ export function AnimatedBackground({ paused }: { paused: boolean }) {
       element.width = width * dpr;
       element.height = height * dpr;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = width < 640 ? 85 : width < 1024 ? 160 : 240;
+      const count = width < 640 ? 95 : width < 1024 ? 190 : 300;
       element.dataset.starCount = String(count);
       element.dataset.shootingCount = String(shootingTotal);
       stars = Array.from({ length: count }, (_, i) => {
@@ -98,21 +110,29 @@ export function AnimatedBackground({ paused }: { paused: boolean }) {
           ? 1
           : 0.68 +
             0.32 * Math.sin((time * Math.PI * 2) / star.period + star.phase);
-        const drift = paused
+        const driftX = paused
           ? 0
-          : Math.sin(time / (32 + star.layer * 12) + star.phase) * 2.5;
-        const sx = star.x + smooth.x * amount;
-        const sy = star.y + smooth.y * amount + drift;
+          : Math.cos(time / (40 + star.layer * 14) + star.phase) *
+            (1.6 + star.layer * 0.8);
+        const driftY = paused
+          ? 0
+          : Math.sin(time / (30 + star.layer * 12) + star.phase) *
+            (2.4 + star.layer * 1.1);
+        const sx = star.x + smooth.x * amount + driftX;
+        const sy = star.y + smooth.y * amount + driftY;
         const alpha = star.a * twinkle;
-        if (star.layer === 2 && star.a > 0.76) {
-          ctx.fillStyle = `rgba(240,244,255,${alpha * 0.16})`;
+        const light = themeRef.current === "light";
+        if (!light && star.layer === 2 && star.a > 0.72) {
+          ctx.fillStyle = `rgba(191,219,254,${alpha * 0.2})`;
           ctx.beginPath();
-          ctx.arc(sx, sy, star.r * 2.8, 0, Math.PI * 2);
+          ctx.arc(sx, sy, star.r * 3.1, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = `rgba(235,238,245,${alpha})`;
+        ctx.fillStyle = light
+          ? `rgba(100,116,139,${alpha * 0.34})`
+          : `rgba(236,241,250,${alpha})`;
         ctx.beginPath();
-        ctx.arc(sx, sy, star.r, 0, Math.PI * 2);
+        ctx.arc(sx, sy, light ? star.r * 0.92 : star.r, 0, Math.PI * 2);
         ctx.fill();
       }
       if (!paused && time >= nextShooting && shootings.length < 3) {
@@ -137,23 +157,41 @@ export function AnimatedBackground({ paused }: { paused: boolean }) {
             tx = x - (s.vx / len) * s.trail,
             ty = y - (s.vy / len) * s.trail;
           const opacity = Math.sin(p * Math.PI) * 0.9;
+          const light = themeRef.current === "light";
           const gradient = ctx.createLinearGradient(tx, ty, x, y);
-          gradient.addColorStop(0, "rgba(230,234,242,0)");
-          gradient.addColorStop(0.65, `rgba(238,241,248,${opacity * 0.42})`);
-          gradient.addColorStop(1, `rgba(255,255,255,${opacity})`);
+          gradient.addColorStop(
+            0,
+            light ? "rgba(59,130,246,0)" : "rgba(147,197,253,0)",
+          );
+          gradient.addColorStop(
+            0.65,
+            light
+              ? `rgba(59,130,246,${opacity * 0.24})`
+              : `rgba(147,197,253,${opacity * 0.45})`,
+          );
+          gradient.addColorStop(
+            1,
+            light
+              ? `rgba(37,99,235,${opacity * 0.52})`
+              : `rgba(255,255,255,${opacity})`,
+          );
           ctx.strokeStyle = gradient;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = light ? 1.4 : 1.7;
           ctx.beginPath();
           ctx.moveTo(tx, ty);
           ctx.lineTo(x, y);
           ctx.stroke();
-          ctx.fillStyle = `rgba(240,244,255,${opacity * 0.28})`;
+          ctx.fillStyle = light
+            ? `rgba(59,130,246,${opacity * 0.18})`
+            : `rgba(147,197,253,${opacity * 0.34})`;
           ctx.beginPath();
-          ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+          ctx.arc(x, y, 3.6, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = `rgba(255,255,255,${opacity})`;
+          ctx.fillStyle = light
+            ? `rgba(37,99,235,${opacity * 0.65})`
+            : `rgba(255,255,255,${opacity})`;
           ctx.beginPath();
-          ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+          ctx.arc(x, y, 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
         shootings = active;
@@ -179,12 +217,14 @@ export function AnimatedBackground({ paused }: { paused: boolean }) {
         pointer.y = (e.clientY / height - 0.5) * 2;
       }
     }
+    redrawRef.current = () => draw(0);
     resize();
     visibility();
     addEventListener("resize", resize);
     addEventListener("pointermove", move, { passive: true });
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      redrawRef.current = null;
       cancelAnimationFrame(raf);
       removeEventListener("resize", resize);
       removeEventListener("pointermove", move);

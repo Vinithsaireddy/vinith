@@ -7,6 +7,11 @@ export const profile = {
   phone: "+91 8310179438",
   phoneHref: "tel:+918310179438",
   location: "Bengaluru, India",
+  coreSkills: [
+    "React & TypeScript",
+    "React Native & Android",
+    "Node.js & Spring Boot",
+  ],
   resume: `${import.meta.env.BASE_URL}vinith-resume.pdf`,
   introduction:
     "I'm Vinith, a Computer Science and Data Science student passionate about building modern web applications, mobile experiences and intelligent software solutions.",

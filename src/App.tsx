@@ -4,8 +4,6 @@ import {
   Command,
   MapPin,
   Github,
-  Menu,
-  X,
   Pause,
   Play,
   Check,
@@ -16,6 +14,15 @@ import {
   ChevronUp,
   FileText,
   Copy,
+  Sun,
+  Moon,
+  House,
+  UserRound,
+  CodeXml,
+  Layers,
+  BriefcaseBusiness,
+  Mail,
+  ArrowUpRight,
 } from "lucide-react";
 import { AnimatedBackground } from "@/components/background/AnimatedBackground";
 import { SkillOrbit } from "@/components/skills/SkillOrbit";
@@ -26,6 +33,12 @@ import {
   type CommandMenuHandle,
 } from "@/components/ui/command-palette";
 import { Reveal } from "@/components/ui/reveal";
+import { StrokeDrawType } from "@/components/ui/StrokeDrawType";
+import {
+  LiquidGlassTabBar,
+  type LiquidGlassTabItem,
+} from "@/components/navigation/LiquidGlassTabBar";
+import { useActiveSection } from "@/hooks/useActiveSection";
 import { profile, experiences, education } from "@/data/profile";
 import { projects } from "@/data/projects";
 import { useMedia, usePageVisible } from "@/hooks/use-media";
@@ -38,9 +51,25 @@ const sections = [
   "Education",
   "Contact",
 ];
+const DOCK_ITEMS: readonly LiquidGlassTabItem[] = [
+  { id: "home", label: "Home", href: "#home", icon: House },
+  { id: "about", label: "About", href: "#about", icon: UserRound },
+  { id: "skills", label: "Skills", href: "#skills", icon: CodeXml },
+  { id: "projects", label: "Projects", href: "#projects", icon: Layers },
+  {
+    id: "experience",
+    label: "Experience",
+    href: "#experience",
+    icon: BriefcaseBusiness,
+  },
+  { id: "contact", label: "Contact", href: "#contact", icon: Mail },
+];
+const DOCK_IDS = DOCK_ITEMS.map((item) => item.id);
 export default function App() {
   const commandMenu = useRef<CommandMenuHandle>(null);
-  const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  );
   const [status, setStatus] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [paused, setPaused] = useState(() => {
@@ -53,7 +82,41 @@ export default function App() {
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const visible = usePageVisible();
   const motionPaused = paused || reduced;
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const { activeId, lockActive } = useActiveSection(DOCK_IDS, "home");
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: light)");
+    const update = () => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem("vinith-theme");
+      } catch {
+        /* Storage may be unavailable. */
+      }
+      if (saved !== "light" && saved !== "dark") {
+        setTheme(mq.matches ? "light" : "dark");
+      }
+    };
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", theme === "light" ? "#f4f6fb" : "#050505");
+  }, [theme]);
+  function toggleTheme() {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("vinith-theme", next);
+      } catch {
+        /* Storage may be unavailable; the in-memory preference still works. */
+      }
+      return next;
+    });
+  }
   useEffect(() => {
     document.documentElement.dataset.motion =
       motionPaused || !visible ? "paused" : "running";
@@ -64,17 +127,7 @@ export default function App() {
     }
   }, [paused, motionPaused, visible]);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenu((wasOpen) => {
-          if (wasOpen) menuButton.current?.focus();
-          return false;
-        });
-      }
-    };
-    addEventListener("keydown", key);
     return () => {
-      removeEventListener("keydown", key);
       clearTimeout(timer.current);
     };
   }, []);
@@ -103,7 +156,7 @@ export default function App() {
     }
   }
   function jump(id: string) {
-    setMenu(false);
+    if (DOCK_IDS.includes(id)) lockActive(id, 950);
     requestAnimationFrame(() => {
       const target = document.getElementById(id);
       target?.scrollIntoView({ behavior: motionPaused ? "instant" : "smooth" });
@@ -117,6 +170,11 @@ export default function App() {
       hint: "SECTION",
       action: () => jump(label.toLowerCase()),
     })),
+    {
+      label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`,
+      hint: "APPEARANCE",
+      action: toggleTheme,
+    },
     {
       label: paused ? "Resume animations" : "Pause animations",
       hint: "MOTION",
@@ -135,24 +193,25 @@ export default function App() {
   ];
   return (
     <>
-      <AnimatedBackground paused={motionPaused} />
+      <AnimatedBackground paused={motionPaused} theme={theme} />
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <header className="site-header">
-        <a className="wordmark" href="#home" aria-label="Vinith home">
-          <Code2 size={23} aria-hidden="true" />
+        <a
+          className="wordmark"
+          href="#home"
+          aria-label="Vinith home"
+          onClick={(e) => {
+            e.preventDefault();
+            jump("home");
+          }}
+        >
+          <Code2 size={24} aria-hidden="true" />
           <span>
             vinith<span className="wordmark-dot">.</span>
           </span>
         </a>
-        <nav className="desktop-nav" aria-label="Main navigation">
-          {["About", "Skills", "Experience", "Projects"].map((item) => (
-            <a key={item} href={`#${item.toLowerCase()}`}>
-              {item}
-            </a>
-          ))}
-        </nav>
         <div className="header-actions">
           <button
             className="command-trigger"
@@ -164,37 +223,27 @@ export default function App() {
             <Command size={16} />
             <span aria-hidden="true">K</span>
           </button>
-          <a href="#contact" className="nav-contact">
+          <button
+            className="icon-button theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          >
+            <span key={theme} className="theme-icon" aria-hidden="true">
+              {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+            </span>
+          </button>
+          <a
+            href="#contact"
+            className="nav-contact"
+            onClick={(e) => {
+              e.preventDefault();
+              jump("contact");
+            }}
+          >
             Let’s connect
           </a>
-          <button
-            className="menu-toggle icon-button"
-            ref={menuButton}
-            aria-label={menu ? "Close navigation" : "Open navigation"}
-            aria-expanded={menu}
-            aria-controls="mobile-nav"
-            onClick={() => setMenu((v) => !v)}
-          >
-            {menu ? <X size={20} /> : <Menu size={20} />}
-          </button>
         </div>
-        {menu && (
-          <nav
-            id="mobile-nav"
-            className="mobile-nav"
-            aria-label="Mobile navigation"
-          >
-            {sections.map((item) => (
-              <a
-                key={item}
-                href={`#${item.toLowerCase()}`}
-                onClick={() => setMenu(false)}
-              >
-                {item}
-              </a>
-            ))}
-          </nav>
-        )}
       </header>
       <main id="main">
         <section
@@ -203,43 +252,92 @@ export default function App() {
           aria-labelledby="hero-heading"
           tabIndex={-1}
         >
-          <div className="hero-intro">
-            <p className="eyebrow hero-enter">
-              <MapPin size={14} aria-hidden="true" /> BENGALURU, INDIA
-            </p>
-            <h1 id="hero-heading" className="hero-enter">
-              Vinith<span>.</span>
-            </h1>
-            <h2 className="hero-headline hero-enter">
-              Building intelligent
-              <br />
-              <span>digital experiences.</span>
-            </h2>
-            <p className="hero-roles hero-enter">
-              Full-Stack Developer <span>·</span> Android Developer{" "}
-              <span>·</span> AI & ML Enthusiast
-            </p>
-            <p className="hero-description hero-enter">
-              I build modern web applications, mobile experiences
-              <br className="desktop-break" /> and intelligent software systems.
-            </p>
-            <div className="hero-buttons hero-enter">
-              <a href="#projects" className="button primary">
-                Explore My Work
-              </a>
-              <a
-                href={profile.github}
-                className="button secondary"
-                target="_blank"
-                rel="noopener noreferrer"
+          <div className="hero-content">
+            <div className="hero-left">
+              <p className="eyebrow hero-eyebrow hero-enter">
+                <MapPin size={14} aria-hidden="true" /> HELLO, I’M · BENGALURU,
+                INDIA
+              </p>
+              <h1 id="hero-heading" className="hero-name-wrap">
+                <StrokeDrawType
+                  text="VINITH"
+                  trigger="in-view"
+                  strokeWidth={1.6}
+                  duration={1.5}
+                  stagger={0.11}
+                  delay={0.15}
+                  fontSize={220}
+                  fontWeight={700}
+                  letterSpacing={-0.035}
+                  color={theme === "dark" ? "#E2E8F0" : "#1E293B"}
+                  fillColor={theme === "dark" ? "#F8FAFC" : "#0F172A"}
+                  accentColor={theme === "dark" ? "#60A5FA" : "#2563EB"}
+                  tone={theme}
+                  drainOnHover
+                  autoplay
+                  ariaLabel="VINITH"
+                  className="hero-stroke-name"
+                />
+              </h1>
+              <p className="hero-tagline mono hero-enter">
+                CODE. CONNECT. CREATE.
+              </p>
+            </div>
+            <div className="hero-divider" aria-hidden="true" />
+            <div className="hero-right">
+              <p className="hero-marker mono hero-enter">01 / INTRODUCTION</p>
+              <h2 className="hero-headline hero-enter">
+                Full-Stack Developer
+                <br />
+                <span>&amp; Applied AI Enthusiast.</span>
+              </h2>
+              <p className="hero-roles hero-enter">
+                Full-Stack Developer <span>·</span> Android Developer{" "}
+                <span>·</span> AI &amp; ML Enthusiast
+              </p>
+              <p className="hero-description hero-enter">
+                I build modern web applications, mobile experiences and
+                intelligent software systems.
+              </p>
+              <ul
+                className="hero-skills hero-enter"
+                aria-label="Core technical skills"
               >
-                <Github size={17} />
-                View GitHub
-              </a>
+                {profile.coreSkills.map((skill) => (
+                  <li key={skill} className="mono">
+                    {skill}
+                  </li>
+                ))}
+              </ul>
+              <div className="hero-buttons hero-enter">
+                <a
+                  href="#projects"
+                  className="button primary hero-primary-cta"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    jump("projects");
+                  }}
+                >
+                  Explore My Work
+                  <ArrowUpRight
+                    size={17}
+                    className="hero-cta-arrow"
+                    aria-hidden="true"
+                  />
+                </a>
+                <a
+                  href={profile.github}
+                  className="button secondary"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Github size={18} />
+                  View GitHub
+                </a>
+              </div>
             </div>
           </div>
           <div className="hero-bottom">
-            <span className="mono">CODE. CONNECT. CREATE.</span>
             <a href="#about" className="scroll-cue">
               Scroll to discover <span aria-hidden="true">↓</span>
             </a>
@@ -569,6 +667,12 @@ export default function App() {
           </>
         )}
       </div>
+      <LiquidGlassTabBar
+        items={DOCK_ITEMS}
+        activeId={activeId}
+        onSelect={jump}
+        reducedMotion={motionPaused}
+      />
       <CommandMenu ref={commandMenu} commands={commands} />
     </>
   );
